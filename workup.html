@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>WorkUp</title>
+
+<!-- Firebase (compat SDK — vanilla JS, single-file friendly) -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+<style>
+/* ============ DESIGN TOKENS ============
+   Palette: Amudarya river blues — the site's whole visual identity
+   is drawn from the river the community lives beside.
+   --river-deep:  #0B3D66  (headers, primary actions)
+   --river-mid:   #1670A8  (accents, links, active states)
+   --river-light: #EAF4FB  (section backgrounds)
+   --sand:        #FBF7EF  (page background — riverbank sand, not stark white)
+   --sun:         #E8A33D  (owner/featured/certificate accents — warm contrast to blue)
+   --ink:         #16232E  (text)
+   --line:        #D8E4EC  (hairlines/borders)
+   Type: system stack tuned for Cyrillic+Latin Uzbek legibility on cheap Android screens.
+======================================== */
+:root{
+  --river-deep:#0B3D66; --river-mid:#1670A8; --river-light:#EAF4FB;
+  --sand:#FBF7EF; --sun:#E8A33D; --ink:#16232E; --line:#D8E4EC;
+  --danger:#C0392B; --ok:#2E8B57; --radius:14px;
+  --font: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;height:100%;background:var(--sand);color:var(--ink);font-family:var(--font);}
+button{font-family:inherit;}
+img{max-width:100%;display:block;}
+.hidden{display:none !important;}
+a{color:var(--river-mid);}
+
+/* ---------- App shell ---------- */
+#app{max-width:480px;margin:0 auto;min-height:100vh;background:var(--sand);position:relative;padding-bottom:76px;}
+
+/* ---------- Splash ---------- */
+#splash{position:fixed;inset:0;background:var(--river-deep);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:999;transition:opacity .5s ease;}
+#splash .wave{width:120px;height:120px;border-radius:50%;background:linear-gradient(135deg,var(--river-mid),var(--sun));display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:#fff;animation:pulse 1.6s ease-in-out infinite;}
+#splash .name{color:#fff;font-size:26px;font-weight:800;margin-top:18px;letter-spacing:.5px;}
+#splash .tag{color:#BFD9EC;font-size:13px;margin-top:6px;}
+@keyframes pulse{0%,100%{transform:scale(1);}50%{transform:scale(1.06);}}
+@media (prefers-reduced-motion: reduce){ #splash .wave{animation:none;} }
+
+/* ---------- Top bar ---------- */
+.topbar{display:flex;align-items:center;gap:10px;padding:14px 16px;background:var(--river-deep);color:#fff;position:sticky;top:0;z-index:20;}
+.topbar .avatar{width:34px;height:34px;border-radius:50%;background:var(--sun);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;flex-shrink:0;overflow:hidden;}
+.topbar .avatar img{width:100%;height:100%;object-fit:cover;}
+.topbar .brand{font-weight:800;font-size:18px;flex:1;}
+.topbar .icon-btn{background:none;border:none;color:#fff;font-size:20px;padding:6px;cursor:pointer;}
+
+/* ---------- Screens ---------- */
+.screen{padding:16px;animation:fadeIn .25s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+
+/* ---------- Auth ---------- */
+.auth-wrap{padding:28px 20px;}
+.auth-wrap h1{font-size:24px;margin:0 0 4px;}
+.auth-wrap p.sub{color:#5A6B78;font-size:14px;margin:0 0 22px;}
+.field{margin-bottom:14px;}
+.field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:#33454F;}
+.field input,.field select,.field textarea{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;font-size:15px;background:#fff;color:var(--ink);}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--river-mid);}
+.btn{display:block;width:100%;padding:14px;border-radius:12px;border:none;font-size:15px;font-weight:700;cursor:pointer;text-align:center;}
+.btn-primary{background:var(--river-deep);color:#fff;}
+.btn-primary:active{background:var(--river-mid);}
+.btn-secondary{background:var(--river-light);color:var(--river-deep);}
+.btn-outline{background:#fff;color:var(--river-deep);border:1.5px solid var(--river-deep);}
+.btn-google{background:#fff;color:var(--ink);border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;gap:10px;}
+.btn:disabled{opacity:.55;cursor:not-allowed;}
+.link-row{text-align:center;margin-top:16px;font-size:14px;color:#5A6B78;}
+.link-row a{font-weight:700;text-decoration:none;}
+.divider{display:flex;align-items:center;gap:10px;margin:18px 0;color:#8FA1AC;font-size:12px;}
+.divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--line);}
+.error-box{background:#FDECEA;color:var(--danger);padding:10px 12px;border-radius:10px;font-size:13px;margin-bottom:14px;}
+.consent-box{background:var(--river-light);border-radius:12px;padding:14px;font-size:12.5px;line-height:1.5;color:#33454F;margin:16px 0;}
+.consent-row{display:flex;gap:10px;align-items:flex-start;margin-top:10px;}
+.consent-row input{margin-top:3px;}
+
+/* ---------- Home ---------- */
+.welcome{margin-bottom:16px;}
+.welcome h2{font-size:20px;margin:0 0 2px;}
+.welcome p{margin:0;color:#5A6B78;font-size:14px;}
+.grid2x2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px;}
+.card-big{background:#fff;border-radius:var(--radius);padding:18px 14px;text-align:center;border:1px solid var(--line);cursor:pointer;transition:transform .12s;}
+.card-big:active{transform:scale(.97);background:var(--river-light);}
+.card-big .emoji{font-size:30px;margin-bottom:8px;}
+.card-big .label{font-weight:700;font-size:15px;}
+.card-big .count{font-size:11px;color:#8FA1AC;margin-top:2px;}
+.banner-free{background:linear-gradient(120deg,var(--sun),#F2C069);border-radius:var(--radius);padding:14px 16px;color:#4A2F00;font-size:13px;font-weight:600;margin-bottom:16px;display:flex;align-items:center;gap:10px;}
+.owner-promo{background:var(--river-deep);border-radius:var(--radius);padding:16px;color:#fff;margin-bottom:18px;}
+.owner-promo .row{display:flex;align-items:center;gap:12px;margin-bottom:10px;}
+.owner-promo .row .av{width:44px;height:44px;border-radius:50%;background:var(--sun);flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:800;}
+.owner-promo .row .av img{width:100%;height:100%;object-fit:cover;}
+.owner-promo h3{margin:0;font-size:15px;}
+.owner-promo p{margin:2px 0 0;font-size:12px;color:#BFD9EC;}
+.owner-promo .desc{font-size:13px;color:#DCEBF6;line-height:1.5;margin-bottom:12px;}
+.section-title{font-size:15px;font-weight:800;margin:20px 0 10px;color:var(--river-deep);}
+
+/* ---------- Bottom nav ---------- */
+.bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:#fff;border-top:1px solid var(--line);display:flex;z-index:30;}
+.bottomnav button{flex:1;background:none;border:none;padding:10px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#8FA1AC;font-size:10.5px;font-weight:600;cursor:pointer;}
+.bottomnav button .ic{font-size:19px;}
+.bottomnav button.active{color:var(--river-deep);}
+
+/* ---------- Lists / listing cards ---------- */
+.filter-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px;}
+.filter-chip{flex-shrink:0;padding:8px 14px;border-radius:20px;background:#fff;border:1.5px solid var(--line);font-size:13px;font-weight:600;color:#33454F;cursor:pointer;white-space:nowrap;}
+.filter-chip.active{background:var(--river-deep);border-color:var(--river-deep);color:#fff;}
+.search-box{display:flex;align-items:center;gap:8px;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px;}
+.search-box input{border:none;outline:none;flex:1;font-size:14px;background:transparent;}
+.listing-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px;}
+.listing-card .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;}
+.listing-card h4{margin:0 0 4px;font-size:15px;}
+.listing-card .meta{font-size:12px;color:#8FA1AC;}
+.listing-card .badge{background:var(--river-light);color:var(--river-deep);font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap;}
+.listing-card p.desc{font-size:13.5px;color:#33454F;margin:8px 0;line-height:1.5;}
+.listing-card .actions{display:flex;gap:8px;margin-top:10px;}
+.listing-card .actions button{flex:1;padding:10px;border-radius:10px;font-size:13px;font-weight:700;border:none;cursor:pointer;}
+.act-wa{background:#25D366;color:#fff;}
+.act-accept{background:var(--river-deep);color:#fff;}
+.empty-state{text-align:center;padding:50px 20px;color:#8FA1AC;}
+.empty-state .ic{font-size:38px;margin-bottom:10px;}
+.fab{position:fixed;bottom:88px;left:50%;transform:translateX(200px);width:54px;height:54px;border-radius:50%;background:var(--river-deep);color:#fff;font-size:26px;border:none;box-shadow:0 4px 14px rgba(11,61,102,.35);cursor:pointer;z-index:25;}
+
+/* ---------- Modal / forms ---------- */
+.modal-overlay{position:fixed;inset:0;background:rgba(11,23,32,.5);z-index:200;display:flex;align-items:flex-end;justify-content:center;}
+.modal-sheet{background:var(--sand);width:100%;max-width:480px;max-height:88vh;overflow-y:auto;border-radius:20px 20px 0 0;padding:18px 18px 26px;animation:slideUp .25s ease;}
+@keyframes slideUp{from{transform:translateY(30px);opacity:0;}to{transform:none;opacity:1;}}
+.modal-sheet .mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}
+.modal-sheet .mh h3{margin:0;font-size:17px;}
+.modal-sheet .mh button{background:var(--river-light);border:none;width:30px;height:30px;border-radius:50%;font-size:16px;color:var(--river-deep);cursor:pointer;}
+.step-label{font-size:12px;font-weight:800;color:var(--river-mid);text-transform:uppercase;letter-spacing:.4px;margin:16px 0 8px;}
+.step-label:first-child{margin-top:0;}
+
+/* ---------- Profile ---------- */
+.profile-head{text-align:center;padding:10px 0 20px;}
+.profile-head .av{width:84px;height:84px;border-radius:50%;background:var(--sun);margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#fff;overflow:hidden;}
+.profile-head .av img{width:100%;height:100%;object-fit:cover;}
+.profile-head h2{margin:0 0 3px;font-size:19px;}
+.profile-head .village{color:#5A6B78;font-size:13px;}
+.stat-row{display:flex;justify-content:center;gap:22px;margin-top:14px;}
+.stat-row .s{text-align:center;}
+.stat-row .s b{display:block;font-size:17px;color:var(--river-deep);}
+.stat-row .s span{font-size:11px;color:#8FA1AC;}
+.sub-status{border-radius:var(--radius);padding:14px 16px;margin-bottom:16px;font-size:13.5px;font-weight:600;}
+.sub-active{background:#E7F6EC;color:var(--ok);}
+.sub-warn{background:#FFF4E0;color:#9A6A00;}
+.sub-locked{background:#FDECEA;color:var(--danger);}
+.menu-row{display:flex;align-items:center;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);font-size:14.5px;cursor:pointer;}
+.menu-row .ic{font-size:19px;width:24px;text-align:center;}
+.menu-row.danger{color:var(--danger);}
+.toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 20px;border-radius:30px;font-size:13.5px;z-index:400;max-width:90%;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.25);}
+.loader{display:inline-block;width:16px;height:16px;border:2.5px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<!-- ============ SPLASH ============ -->
+<div id="splash">
+  <div class="wave">W</div>
+  <div class="name">WorkUp</div>
+  <div class="tag">Qishlog'ingiz uchun ish, taksi va bozor</div>
+</div>
+
+<div id="app" class="hidden">
+  <!-- populated by JS -->
+</div>
+
+<script>
+/* =========================================================
+   FIREBASE CONFIG
+   Ishmurodov aka: bu yerga o'zingizning Firebase loyihangiz
+   ("control-time-16c64") sozlamalarini qo'ying — Firebase Console
+   → Project settings → General → Your apps → Web app → Config.
+   Hozircha placeholder qo'yildi, sayt shu qiymatlarsiz ISHLAMAYDI.
+   ========================================================= */
+const firebaseConfig = {
+  apiKey: "AIzaSyCsmRmhWXNysKH2siea0QXT5eAzO4TCfz4",
+  authDomain: "control-time-16c64.firebaseapp.com",
+  projectId: "control-time-16c64",
+  storageBucket: "control-time-16c64.firebasestorage.app",
+  messagingSenderId: "664773987328",
+  appId: "1:664773987328:web:1d27ae5c5ac78ed6a29ce5",
+  measurementId: "G-VLZ90C8HLN"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+// Owner's account — set after you register with your own email so
+// the site recognizes you as admin. Update this after first run.
+const OWNER_EMAIL = "aliishmurodovalphateam@gmail.com";
+
+let currentUser = null;   // Firebase auth user object
+let currentProfile = null; // Firestore users/{uid} document
+
+/* =========================================================
+   UTIL
+   ========================================================= */
+const $app = document.getElementById('app');
+const $splash = document.getElementById('splash');
+
+function h(html){ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; }
+function toast(msg, ms=2600){
+  const el = h(`<div class="toast">${msg}</div>`);
+  document.body.appendChild(el);
+  setTimeout(()=>el.remove(), ms);
+}
+function fmtDate(ts){
+  if(!ts) return '';
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return d.toLocaleDateString('uz-UZ', {day:'2-digit', month:'2-digit', year:'numeric'});
+}
+function daysBetween(a,b){ return Math.round((b-a)/(1000*60*60*24)); }
+function waLink(phone, text){
+  const clean = (phone||'').replace(/[^0-9]/g,'');
+  return `https://wa.me/${clean}?text=${encodeURIComponent(text||'')}`;
+}
+function isOwner(){ return currentUser && currentUser.email === OWNER_EMAIL; }
+
+/* Wrap any Firebase call so a slow/dead connection fails loudly instead of
+   spinning forever — important on weak rural mobile networks. */
+function withTimeout(promise, ms=15000){
+  return Promise.race([
+    promise,
+    new Promise((_,reject)=> setTimeout(()=> reject({code:'app/timeout', message:'Vaqt tugadi'}), ms))
+  ]);
+}
+
+/* Subscription status: 'active' | 'warning' | 'locked' | 'trial' */
+function subStatus(profile){
+  if(!profile) return 'locked';
+  if(profile.freeTrialUntil){
+    const until = profile.freeTrialUntil.toDate ? profile.freeTrialUntil.toDate() : new Date(profile.freeTrialUntil);
+    if(new Date() < until) return 'trial';
+  }
+  if(!profile.subscriptionUntil) return 'locked';
+  const until = profile.subscriptionUntil.toDate ? profile.subscriptionUntil.toDate() : new Date(profile.subscriptionUntil);
+  const now = new Date();
+  if(now > until) return 'locked';
+  if(daysBetween(now, until) <= 5) return 'warning';
+  return 'active';
+}
+function canPost(profile){
+  const s = subStatus(profile);
+  return s === 'active' || s === 'trial' || s === 'warning';
+}
+
+/* =========================================================
+   ROUTER — very small hash-free state machine.
+   screen: 'login' | 'register' | 'home' | 'ish' | 'ishchi' | 'taksi' | 'market' | 'profil' | 'shaxsiy' | 'admin'
+   ========================================================= */
+let screen = 'login';
+let navFilter = { category:'hammasi', query:'' };
+
+function go(s){ screen = s; render(); window.scrollTo(0,0); }
+
+function render(){
+  $app.innerHTML = '';
+  if(screen==='login') $app.appendChild(renderLogin());
+  else if(screen==='register') $app.appendChild(renderRegister());
+  else {
+    $app.appendChild(renderTopbar());
+    const body = h('<div class="screen" id="screenBody"></div>');
+    $app.appendChild(body);
+    if(screen==='home') body.replaceWith(renderHome());
+    else if(screen==='ish') renderListingSection(body,'jobs','Ish');
+    else if(screen==='ishchi') renderWorkerSection(body);
+    else if(screen==='taksi') renderListingSection(body,'taxi','Taksi');
+    else if(screen==='market') renderListingSection(body,'market','Market');
+    else if(screen==='profil') renderProfile(body);
+    else if(screen==='shaxsiy') renderPersonal(body);
+    else if(screen==='admin') renderAdmin(body);
+    $app.appendChild(renderBottomNav());
+  }
+}
+
+function renderTopbar(){
+  const initials = currentProfile ? (currentProfile.name||'?').slice(0,1).toUpperCase() : '?';
+  return h(`
+    <div class="topbar">
+      <div class="avatar" id="topAvatar">${initials}</div>
+      <div class="brand">WorkUp</div>
+      <button class="icon-btn" id="btnNotif" title="Bildirishnoma">🔔</button>
+    </div>
+  `);
+}
+
+function renderBottomNav(){
+  const items = [
+    {id:'home', ic:'🏠', label:'Bosh sahifa'},
+    {id:'ish', ic:'💼', label:'Ish'},
+    {id:'taksi', ic:'🚗', label:'Taksi'},
+    {id:'market', ic:'🛒', label:'Market'},
+    {id:'profil', ic:'👤', label:'Profil'},
+  ];
+  const nav = h('<div class="bottomnav"></div>');
+  items.forEach(it=>{
+    const btn = h(`<button class="${screen===it.id?'active':''}"><span class="ic">${it.ic}</span>${it.label}</button>`);
+    btn.onclick = ()=>go(it.id);
+    nav.appendChild(btn);
+  });
+  return nav;
+}
+
+/* =========================================================
+   AUTH — LOGIN
+   ========================================================= */
+function renderLogin(){
+  const wrap = h(`
+    <div class="auth-wrap">
+      <h1>WorkUp</h1>
+      <p class="sub">Qishlog'ingizdagi ish, ishchi, taksi va bozor — bir joyda.</p>
+      <div id="loginErr"></div>
+      <div class="field"><label>Email</label><input type="email" id="li-email" placeholder="email@misol.com"></div>
+      <div class="field"><label>Parol</label><input type="password" id="li-pass" placeholder="••••••••"></div>
+      <button class="btn btn-primary" id="btnLogin">Kirish</button>
+      <div class="divider">yoki</div>
+      <button class="btn btn-google" id="btnGoogle">
+        <span style="font-weight:800;color:#4285F4;">G</span> Google orqali kirish
+      </button>
+      <div class="link-row">Akkountingiz yo'qmi? <a id="toRegister">Ro'yxatdan o'tish</a></div>
+    </div>
+  `);
+  wrap.querySelector('#toRegister').onclick = ()=>go('register');
+  wrap.querySelector('#btnLogin').onclick = async ()=>{
+    const email = wrap.querySelector('#li-email').value.trim();
+    const pass = wrap.querySelector('#li-pass').value;
+    const errBox = wrap.querySelector('#loginErr');
+    errBox.innerHTML = '';
+    if(!email || !pass){ errBox.appendChild(h(`<div class="error-box">Email va parolni kiriting.</div>`)); return; }
+    const btn = wrap.querySelector('#btnLogin');
+    btn.disabled = true; btn.innerHTML = '<span class="loader"></span>';
+    try{
+      await withTimeout(auth.signInWithEmailAndPassword(email, pass));
+      // onAuthStateChanged will route on success
+    }catch(e){
+      btn.disabled = false; btn.textContent = 'Kirish';
+      errBox.innerHTML = '';
+      errBox.appendChild(h(`<div class="error-box">${authErrorText(e)}</div>`));
+    }
+  };
+  wrap.querySelector('#btnGoogle').onclick = async ()=>{
+    try{
+      const provider = new firebase.auth.GoogleAuthProvider();
+      await auth.signInWithPopup(provider);
+    }catch(e){
+      toast('Google orqali kirishda xatolik: '+authErrorText(e));
+    }
+  };
+  return wrap;
+}
+
+function authErrorText(e){
+  const map = {
+    'auth/user-not-found':'Bu email bilan ro\'yxatdan o\'tilmagan.',
+    'auth/wrong-password':'Parol noto\'g\'ri.',
+    'auth/invalid-email':'Email noto\'g\'ri formatda.',
+    'auth/email-already-in-use':'Bu email allaqachon ro\'yxatdan o\'tgan.',
+    'auth/weak-password':'Parol juda sodda (kamida 6 belgi).',
+    'auth/network-request-failed':'Internet aloqasi yo\'q. Qayta urinib ko\'ring.',
+    'app/timeout':'Internet juda sekin — javob 15 soniyada kelmadi. Wi-Fi bo\'lsa unga ulaning yoki qayta urinib ko\'ring.',
+  };
+  return map[e.code] || ('Xatolik: ' + (e.message||e.code||'noma\'lum'));
+}
+
+/* =========================================================
+   AUTH — REGISTER
+   ========================================================= */
+function renderRegister(){
+  const wrap = h(`
+    <div class="auth-wrap">
+      <h1>Ro'yxatdan o'tish</h1>
+      <p class="sub">Bir necha daqiqa vaqt oladi.</p>
+      <div id="regErr"></div>
+      <div class="field"><label>Ism-familiya</label><input id="r-name" placeholder="Ism Familiya"></div>
+      <div class="field"><label>Jinsi</label>
+        <select id="r-gender"><option value="">Tanlang</option><option value="erkak">Erkak</option><option value="ayol">Ayol</option></select>
+      </div>
+      <div class="field"><label>Yoshi</label><input id="r-age" type="number" min="14" max="100" placeholder="masalan, 25"></div>
+      <div class="field"><label>Qishlog'ingiz</label><input id="r-village" placeholder="Qishloq nomi"></div>
+      <div class="field"><label>Telefon (WhatsApp)</label><input id="r-phone" type="tel" placeholder="+992 ..."></div>
+      <div class="field"><label>Email</label><input id="r-email" type="email" placeholder="email@misol.com"></div>
+      <div class="field"><label>Parol</label><input id="r-pass" type="password" placeholder="Kamida 6 belgi"></div>
+      <div class="consent-box">
+        Ro'yxatdan o'tish orqali siz shuni tushunasiz: WhatsApp/Telegram orqali kelishilgan
+        to'lov yoki bitim bo'yicha nizolar uchun WorkUp javobgar emas. Nomaqbul kontent
+        joylash yoki firibgarlik aniqlansa, akkount avtomatik bloklanadi.
+        <div class="consent-row">
+          <input type="checkbox" id="r-agree">
+          <label for="r-agree" style="font-size:12.5px;">Men shartlarga roziman</label>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="btnRegister">Ro'yxatdan o'tish</button>
+      <div class="link-row">Akkountingiz bormi? <a id="toLogin">Kirish</a></div>
+    </div>
+  `);
+  wrap.querySelector('#toLogin').onclick = ()=>go('login');
+  wrap.querySelector('#btnRegister').onclick = async ()=>{
+    const g = id=>wrap.querySelector(id).value.trim();
+    const name=g('#r-name'), gender=wrap.querySelector('#r-gender').value, age=parseInt(g('#r-age')),
+          village=g('#r-village'), phone=g('#r-phone'), email=g('#r-email'), pass=wrap.querySelector('#r-pass').value,
+          agree=wrap.querySelector('#r-agree').checked;
+    const errBox = wrap.querySelector('#regErr'); errBox.innerHTML='';
+    const problems=[];
+    if(!name) problems.push('Ism kiritilmagan');
+    if(!gender) problems.push('Jinsi tanlanmagan');
+    if(!age || age<14) problems.push('Yosh kamida 14 bo\'lishi kerak');
+    if(!village) problems.push('Qishloq nomi kiritilmagan');
+    if(!phone) problems.push('Telefon raqam kiritilmagan');
+    if(!email || !pass || pass.length<6) problems.push('Email/parol noto\'g\'ri (parol kamida 6 belgi)');
+    if(!agree) problems.push('Shartlarga rozilik belgilanmagan');
+    if(problems.length){ errBox.appendChild(h(`<div class="error-box">${problems.join('<br>')}</div>`)); return; }
+
+    const btn = wrap.querySelector('#btnRegister');
+    btn.disabled=true; btn.innerHTML='<span class="loader"></span>';
+    try{
+      const cred = await withTimeout(auth.createUserWithEmailAndPassword(email, pass));
+      await withTimeout(createUserProfile(cred.user, {name,gender,age,village,phone}));
+    }catch(e){
+      btn.disabled=false; btn.textContent="Ro'yxatdan o'tish";
+      errBox.innerHTML='';
+      errBox.appendChild(h(`<div class="error-box">${authErrorText(e)}</div>`));
+    }
+  };
+  return wrap;
+}
+
+async function createUserProfile(user, extra){
+  const trialUntil = new Date(); trialUntil.setMonth(trialUntil.getMonth()+3);
+  const profile = {
+    uid: user.uid,
+    email: user.email,
+    name: extra.name || user.displayName || 'Foydalanuvchi',
+    gender: extra.gender || '',
+    age: extra.age || null,
+    village: extra.village || '',
+    phone: extra.phone || '',
+    photoURL: user.photoURL || '',
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    freeTrialUntil: firebase.firestore.Timestamp.fromDate(trialUntil),
+    subscriptionUntil: null,
+    rating: 0,
+    ratingCount: 0,
+    jobsCompleted: 0,
+    praiseCount: 0,
+    kubiks: 0,
+    certificate: false,
+    blockedUntil: null,
+    marketActiveCount: 0,
+    lastMarketPost: null,
+    agreedTerms: true,
+  };
+  await db.collection('users').doc(user.uid).set(profile, {merge:true});
+}
+
+/* =========================================================
+   AUTH STATE
+   ========================================================= */
+auth.onAuthStateChanged(async (user)=>{
+  currentUser = user;
+  if(user){
+    try{
+      const snap = await db.collection('users').doc(user.uid).get();
+      if(snap.exists){
+        currentProfile = snap.data();
+        // blocked check
+        if(currentProfile.blockedUntil){
+          const until = currentProfile.blockedUntil.toDate ? currentProfile.blockedUntil.toDate() : new Date(currentProfile.blockedUntil);
+          if(new Date() < until){
+            screen='login';
+            finishSplash();
+            render();
+            toast('Akkountingiz vaqtincha bloklangan: '+fmtDate(currentProfile.blockedUntil));
+            await auth.signOut();
+            return;
+          }
+        }
+        go('home');
+      } else {
+        // Google sign-in first time — needs to fill registration extras
+        currentProfile = null;
+        go('register');
+      }
+    }catch(e){
+      toast('Ma\'lumotlarni yuklashda xatolik. Internetni tekshiring.');
+    }
+  } else {
+    currentProfile = null;
+    go('login');
+  }
+  finishSplash();
+});
+
+function finishSplash(){
+  if($splash.classList.contains('hidden')) return;
+  $splash.style.opacity='0';
+  setTimeout(()=>{ $splash.classList.add('hidden'); $app.classList.remove('hidden'); }, 500);
+}
+// Safety: never let splash hang forever if Firebase is slow/offline
+setTimeout(()=>{ if(!$app || $app.classList.contains('hidden')){ finishSplash(); if(!currentUser) go('login'); } }, 6000);
+/* =========================================================
+   HOME
+   ========================================================= */
+function renderHome(){
+  const wrap = h(`
+    <div class="screen">
+      <div class="welcome">
+        <h2>Xush kelibsiz, ${escapeHtml(currentProfile?.name || '')}!</h2>
+        <p>Bugun nima kerak?</p>
+      </div>
+      <div class="grid2x2" id="homeGrid">
+        <div class="card-big" data-go="ish"><div class="emoji">💼</div><div class="label">Ish</div><div class="count" id="cnt-jobs">...</div></div>
+        <div class="card-big" data-go="ishchi"><div class="emoji">🧑‍🔧</div><div class="label">Ishchi</div><div class="count" id="cnt-workers">...</div></div>
+        <div class="card-big" data-go="taksi"><div class="emoji">🚗</div><div class="label">Taksi</div><div class="count" id="cnt-taxi">...</div></div>
+        <div class="card-big" data-go="market"><div class="emoji">🛒</div><div class="label">Market</div><div class="count" id="cnt-market">...</div></div>
+      </div>
+      <div class="banner-free">🎁 <div>Birinchi 3 oy — barcha uchun BEPUL! Obuna keyin 50 TJS/yil.</div></div>
+      <div class="owner-promo" id="ownerPromoBox">
+        <div class="row">
+          <div class="av">A</div>
+          <div><h3>Ishmurodov Ali</h3><p>Sayt asoschisi · Texnik yordam · WordPower kitobi</p></div>
+        </div>
+        <div class="desc">Telefon/video tahrirlash bo'yicha yordam, ingliz tili darslari va "WordPower" kitobi haqida bilish uchun bosing.</div>
+        <button class="btn btn-secondary" id="btnBoglanish" style="background:#fff;">Bog'lanish</button>
+      </div>
+      <div class="section-title">Yaqin atrofdagi e'lonlar</div>
+      <div id="nearbyList"><div class="empty-state"><div class="ic">📍</div>Yuklanmoqda...</div></div>
+    </div>
+  `);
+  wrap.querySelectorAll('[data-go]').forEach(el=> el.onclick = ()=> go(el.dataset.go));
+  wrap.querySelector('#btnBoglanish').onclick = openContactSheet;
+  loadHomeCounts(wrap);
+  loadNearby(wrap);
+  return wrap;
+}
+
+async function loadHomeCounts(wrap){
+  try{
+    const [jobs, workers, taxi, market] = await Promise.all([
+      db.collection('jobs').where('status','==','ochiq').get(),
+      db.collection('users').get(),
+      db.collection('taxi').where('status','==','ochiq').get(),
+      db.collection('market').where('status','==','faol').get(),
+    ]);
+    if(!wrap.isConnected) return;
+    wrap.querySelector('#cnt-jobs').textContent = jobs.size + " ta e'lon";
+    wrap.querySelector('#cnt-workers').textContent = workers.size + ' nafar';
+    wrap.querySelector('#cnt-taxi').textContent = taxi.size + ' ta reys';
+    wrap.querySelector('#cnt-market').textContent = market.size + ' ta mahsulot';
+  }catch(e){
+    ['cnt-jobs','cnt-workers','cnt-taxi','cnt-market'].forEach(id=>{
+      const el = wrap.querySelector('#'+id); if(el) el.textContent='—';
+    });
+  }
+}
+
+async function loadNearby(wrap){
+  try{
+    const snap = await db.collection('jobs').where('status','==','ochiq').orderBy('createdAt','desc').limit(5).get();
+    const box = wrap.querySelector('#nearbyList');
+    if(!box) return;
+    if(snap.empty){ box.innerHTML = emptyStateHtml('📭','Hali e\'lonlar yo\'q','Birinchi bo\'lib e\'lon joylang!'); return; }
+    box.innerHTML='';
+    snap.forEach(doc=> box.appendChild(jobCard(doc.id, doc.data())));
+  }catch(e){
+    const box = wrap.querySelector('#nearbyList');
+    if(box) box.innerHTML = emptyStateHtml('⚠️','Yuklab bo\'lmadi','Internetni tekshirib, qayta urinib ko\'ring.');
+  }
+}
+
+function emptyStateHtml(ic,title,sub){
+  return `<div class="empty-state"><div class="ic">${ic}</div><div style="font-weight:700;color:var(--ink);margin-bottom:4px;">${title}</div><div style="font-size:13px;">${sub}</div></div>`;
+}
+function escapeHtml(s){ return (s||'').toString().replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* =========================================================
+   GENERIC LISTING SECTIONS: Ish / Taksi / Market
+   ========================================================= */
+const CATS = {
+  jobs: ['hammasi','dala ishi','qurilish','uy ishi','chorva','boshqa'],
+  market: ['hammasi'], // free-form category for market kept simple
+};
+
+async function renderListingSection(mountAfter, coll, label){
+  const parent = mountAfter.parentNode;
+  const wrap = h(`<div class="screen"></div>`);
+  const title = h(`<div class="section-title" style="margin-top:0;">${label} e'lonlari</div>`);
+  wrap.appendChild(title);
+
+  const search = h(`<div class="search-box">🔍 <input placeholder="Qidirish..." id="searchInput"></div>`);
+  wrap.appendChild(search);
+
+  if(coll==='jobs'){
+    const filterRow = h('<div class="filter-row" id="filterRow"></div>');
+    CATS.jobs.forEach(c=>{
+      const chip = h(`<div class="filter-chip ${c==='hammasi'?'active':''}">${cap(c)}</div>`);
+      chip.onclick = ()=>{
+        filterRow.querySelectorAll('.filter-chip').forEach(x=>x.classList.remove('active'));
+        chip.classList.add('active');
+        navFilter.category = c;
+        loadList();
+      };
+      filterRow.appendChild(chip);
+    });
+    wrap.appendChild(filterRow);
+  }
+
+  const list = h('<div id="listBox"><div class="empty-state">Yuklanmoqda...</div></div>');
+  wrap.appendChild(list);
+
+  const fab = h(`<button class="fab">+</button>`);
+  fab.onclick = ()=>{
+    if(coll==='jobs') openJobForm();
+    else if(coll==='taxi') openTaxiForm();
+    else if(coll==='market') openMarketForm();
+  };
+
+  parent.replaceChild(wrap, mountAfter);
+  parent.appendChild(fab);
+
+  search.querySelector('#searchInput').oninput = debounce((e)=>{ navFilter.query = e.target.value.trim().toLowerCase(); loadList(); }, 350);
+
+  async function loadList(){
+    list.innerHTML = '<div class="empty-state">Yuklanmoqda...</div>';
+    try{
+      let q = db.collection(coll).where('status','==', coll==='market'?'faol':'ochiq').orderBy('createdAt','desc').limit(50);
+      const snap = await q.get();
+      let docs = [];
+      snap.forEach(d=>docs.push({id:d.id, data:d.data()}));
+      if(coll==='jobs' && navFilter.category !== 'hammasi'){
+        docs = docs.filter(x=>x.data.category === navFilter.category);
+      }
+      if(navFilter.query){
+        docs = docs.filter(x=> (x.data.title||'').toLowerCase().includes(navFilter.query) || (x.data.desc||'').toLowerCase().includes(navFilter.query));
+      }
+      list.innerHTML='';
+      if(docs.length===0){ list.innerHTML = emptyStateHtml('📭','Hech narsa topilmadi','Boshqa so\'z bilan izlab ko\'ring yoki birinchi e\'lonni joylang.'); return; }
+      docs.forEach(x=>{
+        if(coll==='jobs') list.appendChild(jobCard(x.id,x.data));
+        else if(coll==='taxi') list.appendChild(taxiCard(x.id,x.data));
+        else if(coll==='market') list.appendChild(marketCard(x.id,x.data));
+      });
+    }catch(e){
+      list.innerHTML = emptyStateHtml('⚠️','Yuklashda xatolik', e.code==='failed-precondition' ? 'Firestore indeks kerak bo\'lishi mumkin (konsolda havola chiqadi).' : 'Internetni tekshiring.');
+    }
+  }
+  loadList();
+  // reset transient filter/query when leaving isn't strictly necessary but keep query fresh per open
+}
+
+function cap(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+function debounce(fn, ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms); }; }
+
+function jobCard(id, d){
+  const card = h(`
+    <div class="listing-card">
+      <div class="top"><h4>${escapeHtml(d.title)}</h4><span class="badge">${escapeHtml(d.category)}</span></div>
+      <div class="meta">📍 ${escapeHtml(d.village||'')} · ${fmtDate(d.createdAt)} · ${escapeHtml(d.postedByName||'')}</div>
+      <p class="desc">${escapeHtml(d.desc||'')}</p>
+      <div class="meta">🕒 ${escapeHtml(d.timing||'kelishilgan holda')}</div>
+      <div class="actions">
+        <button class="act-wa">WhatsApp</button>
+        <button class="act-accept">Qabul qilish</button>
+      </div>
+    </div>
+  `);
+  card.querySelector('.act-wa').onclick = ()=> window.open(waLink(d.phone, `Assalomu alaykum, "${d.title}" e'loningiz bo'yicha yozyapman.`), '_blank');
+  card.querySelector('.act-accept').onclick = async ()=>{
+    if(!canPost(currentProfile)){ toast('Obunangiz faol emas — qabul qilish uchun obuna kerak.'); return; }
+    try{
+      await db.collection('jobs').doc(id).collection('responses').add({
+        uid: currentUser.uid, name: currentProfile.name, phone: currentProfile.phone,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      });
+      toast('Qabul qilindi! Endi WhatsApp orqali bog\'laning.');
+      window.open(waLink(d.phone, `Assalomu alaykum, "${d.title}" ishini qabul qildim.`), '_blank');
+    }catch(e){ toast('Xatolik yuz berdi, qayta urinib ko\'ring.'); }
+  };
+  return card;
+}
+
+function taxiCard(id, d){
+  const card = h(`
+    <div class="listing-card">
+      <div class="top"><h4>${escapeHtml(d.from)} → ${escapeHtml(d.to)}</h4><span class="badge">${d.price?d.price+' TJS':'kelishilgan'}</span></div>
+      <div class="meta">🚗 ${escapeHtml(d.driverName||'')} · ${escapeHtml(d.car||'')} · ${d.seats||'?'} joy</div>
+      <div class="meta">🕒 Jo'nash: ${escapeHtml(d.departTime||'')}</div>
+      <div class="actions"><button class="act-wa">WhatsApp</button></div>
+    </div>
+  `);
+  card.querySelector('.act-wa').onclick = ()=> window.open(waLink(d.phone, `Assalomu alaykum, ${d.from} → ${d.to} taksi e'loningiz bo'yicha yozyapman.`),'_blank');
+  return card;
+}
+
+function marketCard(id, d){
+  const card = h(`
+    <div class="listing-card">
+      <div class="top"><h4>${escapeHtml(d.title)}</h4><span class="badge">${d.price?d.price+' TJS':'narx kelishiladi'}</span></div>
+      <div class="meta">📍 ${escapeHtml(d.village||'')} · ${fmtDate(d.createdAt)}</div>
+      <p class="desc">${escapeHtml(d.desc||'')}</p>
+      <div class="actions"><button class="act-wa">WhatsApp</button></div>
+    </div>
+  `);
+  card.querySelector('.act-wa').onclick = ()=> window.open(waLink(d.phone, `Assalomu alaykum, "${d.title}" mahsulotingiz bo'yicha yozyapman.`),'_blank');
+  return card;
+}
+
+/* Ishchi (worker) directory */
+async function renderWorkerSection(mountAfter){
+  const parent = mountAfter.parentNode;
+  const wrap = h(`<div class="screen"><div class="section-title" style="margin-top:0;">Ishchilar</div><div class="search-box">🔍 <input placeholder="Ism yoki qishloq..." id="wSearch"></div><div id="wList"><div class="empty-state">Yuklanmoqda...</div></div></div>`);
+  parent.replaceChild(wrap, mountAfter);
+  const list = wrap.querySelector('#wList');
+  let all = [];
+  try{
+    const snap = await db.collection('users').orderBy('rating','desc').limit(50).get();
+    snap.forEach(d=> all.push({id:d.id, data:d.data()}));
+    renderW(all);
+  }catch(e){ list.innerHTML = emptyStateHtml('⚠️','Yuklashda xatolik','Internetni tekshiring.'); }
+
+  wrap.querySelector('#wSearch').oninput = debounce((e)=>{
+    const q = e.target.value.trim().toLowerCase();
+    renderW(all.filter(x=> (x.data.name||'').toLowerCase().includes(q) || (x.data.village||'').toLowerCase().includes(q)));
+  }, 300);
+
+  function renderW(items){
+    list.innerHTML='';
+    if(items.length===0){ list.innerHTML = emptyStateHtml('👤','Hech kim topilmadi',''); return; }
+    items.forEach(x=>{
+      const d = x.data;
+      const card = h(`
+        <div class="listing-card">
+          <div class="top">
+            <h4>${escapeHtml(d.name)} ${d.certificate?'🏅':''}</h4>
+            <span class="badge">⭐ ${d.rating? d.rating.toFixed(1):'—'}</span>
+          </div>
+          <div class="meta">📍 ${escapeHtml(d.village||'')} · ${d.jobsCompleted||0} ta ish bajargan</div>
+          <div class="actions"><button class="act-wa">WhatsApp</button></div>
+        </div>
+      `);
+      card.querySelector('.act-wa').onclick = ()=> window.open(waLink(d.phone, `Assalomu alaykum, WorkUp orqali yozyapman.`),'_blank');
+      list.appendChild(card);
+    });
+  }
+}
+/* =========================================================
+   MODAL HELPER
+   ========================================================= */
+function openModal(title, bodyHtml, onMount){
+  const overlay = h(`<div class="modal-overlay"></div>`);
+  const sheet = h(`
+    <div class="modal-sheet">
+      <div class="mh"><h3>${title}</h3><button id="mClose">✕</button></div>
+      <div id="mBody">${bodyHtml}</div>
+    </div>
+  `);
+  overlay.appendChild(sheet);
+  overlay.onclick = (e)=>{ if(e.target===overlay) overlay.remove(); };
+  sheet.querySelector('#mClose').onclick = ()=> overlay.remove();
+  document.body.appendChild(overlay);
+  if(onMount) onMount(sheet, overlay);
+  return {overlay, sheet};
+}
+
+/* =========================================================
+   POST JOB FORM (5 numbered sections, per approved mockup variant C)
+   ========================================================= */
+function openJobForm(){
+  if(!canPost(currentProfile)){ toast('E\'lon joylash uchun obuna faol bo\'lishi kerak.'); return; }
+  const body = `
+    <div class="step-label">1. Ish turi</div>
+    <div class="field"><select id="j-cat">
+      <option value="dala ishi">Dala ishi</option>
+      <option value="qurilish">Qurilish</option>
+      <option value="uy ishi">Uy ishi</option>
+      <option value="chorva">Chorva</option>
+      <option value="boshqa">Boshqa</option>
+    </select></div>
+    <div class="step-label">2. Sarlavha va tavsif</div>
+    <div class="field"><input id="j-title" placeholder="Masalan: Paxta terimiga ishchi kerak"></div>
+    <div class="field"><textarea id="j-desc" rows="3" placeholder="Ish haqida batafsil yozing..."></textarea></div>
+    <div class="step-label">3. Joylashuv</div>
+    <div class="field"><input id="j-village" placeholder="Qishloq nomi" value="${escapeHtml(currentProfile?.village||'')}"></div>
+    <div class="step-label">4. Muddat / vaqt</div>
+    <div class="field"><input id="j-timing" placeholder="Masalan: Ertadan kechgacha, 3 kun"></div>
+    <div class="step-label">5. Bog'lanish (WhatsApp)</div>
+    <div class="field"><input id="j-phone" placeholder="+992 ..." value="${escapeHtml(currentProfile?.phone||'')}"></div>
+    <button class="btn btn-primary" id="j-submit">E'lonni joylash</button>
+  `;
+  const {overlay, sheet} = openModal("Ish e'loni", body);
+  sheet.querySelector('#j-submit').onclick = async ()=>{
+    const title = sheet.querySelector('#j-title').value.trim();
+    const desc = sheet.querySelector('#j-desc').value.trim();
+    const village = sheet.querySelector('#j-village').value.trim();
+    const phone = sheet.querySelector('#j-phone').value.trim();
+    const timing = sheet.querySelector('#j-timing').value.trim();
+    const category = sheet.querySelector('#j-cat').value;
+    if(!title || !village || !phone){ toast("Sarlavha, joylashuv va telefon shart."); return; }
+    const btn = sheet.querySelector('#j-submit'); btn.disabled=true; btn.innerHTML='<span class="loader"></span>';
+    try{
+      await db.collection('jobs').add({
+        title, desc, village, phone, timing, category,
+        postedBy: currentUser.uid, postedByName: currentProfile.name,
+        status: 'ochiq', createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      });
+      overlay.remove(); toast("E'lon joylandi ✅"); render();
+    }catch(e){ btn.disabled=false; btn.textContent="E'lonni joylash"; toast('Xatolik: qayta urinib ko\'ring.'); }
+  };
+}
+
+/* =========================================================
+   POST TAXI FORM
+   ========================================================= */
+function openTaxiForm(){
+  if(!canPost(currentProfile)){ toast('E\'lon joylash uchun obuna faol bo\'lishi kerak.'); return; }
+  const body = `
+    <div class="step-label">Qayerdan → Qayerga</div>
+    <div class="field"><input id="t-from" placeholder="Qayerdan" value="${escapeHtml(currentProfile?.village||'')}"></div>
+    <div class="field"><input id="t-to" placeholder="Qayerga"></div>
+    <div class="step-label">Haydovchi va mashina</div>
+    <div class="field"><input id="t-driver" placeholder="Ism" value="${escapeHtml(currentProfile?.name||'')}"></div>
+    <div class="field"><input id="t-car" placeholder="Mashina (masalan: Nexia 3, oq)"></div>
+    <div class="field"><input id="t-seats" type="number" min="1" max="8" placeholder="Bo'sh joylar soni"></div>
+    <div class="step-label">Narx va vaqt</div>
+    <div class="field"><input id="t-price" type="number" placeholder="Narxi (TJS), ixtiyoriy"></div>
+    <div class="field"><input id="t-time" placeholder="Jo'nash vaqti"></div>
+    <div class="step-label">Bog'lanish</div>
+    <div class="field"><input id="t-phone" placeholder="+992 ..." value="${escapeHtml(currentProfile?.phone||'')}"></div>
+    <button class="btn btn-primary" id="t-submit">E'lonni joylash</button>
+  `;
+  const {overlay, sheet} = openModal('Taksi e\'loni', body);
+  sheet.querySelector('#t-submit').onclick = async ()=>{
+    const from = sheet.querySelector('#t-from').value.trim();
+    const to = sheet.querySelector('#t-to').value.trim();
+    const driverName = sheet.querySelector('#t-driver').value.trim();
+    const car = sheet.querySelector('#t-car').value.trim();
+    const seats = sheet.querySelector('#t-seats').value.trim();
+    const price = sheet.querySelector('#t-price').value.trim();
+    const departTime = sheet.querySelector('#t-time').value.trim();
+    const phone = sheet.querySelector('#t-phone').value.trim();
+    if(!from || !to || !phone){ toast('Qayerdan, qayerga va telefon shart.'); return; }
+    const btn = sheet.querySelector('#t-submit'); btn.disabled=true; btn.innerHTML='<span class="loader"></span>';
+    try{
+      await db.collection('taxi').add({
+        from, to, driverName, car, seats, price, departTime, phone,
+        postedBy: currentUser.uid, status:'ochiq', createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      });
+      overlay.remove(); toast("E'lon joylandi ✅"); render();
+    }catch(e){ btn.disabled=false; btn.textContent="E'lonni joylash"; toast('Xatolik: qayta urinib ko\'ring.'); }
+  };
+}
+
+/* =========================================================
+   POST MARKET ITEM — enforces 1 per 10 days / max 5 active
+   ========================================================= */
+async function openMarketForm(){
+  if(!canPost(currentProfile)){ toast('E\'lon joylash uchun obuna faol bo\'lishi kerak.'); return; }
+  // check limits live against Firestore (don't trust stale local cache)
+  let activeSnap, lastSnap;
+  try{
+    activeSnap = await db.collection('market').where('postedBy','==',currentUser.uid).where('status','==','faol').get();
+    lastSnap = await db.collection('market').where('postedBy','==',currentUser.uid).orderBy('createdAt','desc').limit(1).get();
+  }catch(e){ toast('Tekshirishda xatolik, qayta urinib ko\'ring.'); return; }
+  if(activeSnap.size >= 5){ toast('Sizda allaqachon 5 ta faol e\'lon bor. Yangisini qo\'shish uchun birini o\'chiring.'); return; }
+  if(!lastSnap.empty){
+    const last = lastSnap.docs[0].data();
+    const lastDate = last.createdAt ? (last.createdAt.toDate ? last.createdAt.toDate() : new Date(last.createdAt)) : null;
+    if(lastDate){
+      const days = daysBetween(lastDate, new Date());
+      if(days < 10){ toast(`Yangi e'lon joylash uchun ${10-days} kun kutishingiz kerak.`); return; }
+    }
+  }
+  const body = `
+    <div class="step-label">Mahsulot</div>
+    <div class="field"><input id="mk-title" placeholder="Nomi"></div>
+    <div class="field"><textarea id="mk-desc" rows="3" placeholder="Tavsif"></textarea></div>
+    <div class="field"><input id="mk-price" type="number" placeholder="Narxi (TJS)"></div>
+    <div class="field"><label>Rasmlar (max 3)</label><input id="mk-photos" type="file" accept="image/*" multiple></div>
+    <div class="step-label">Joylashuv va aloqa</div>
+    <div class="field"><input id="mk-village" placeholder="Qishloq" value="${escapeHtml(currentProfile?.village||'')}"></div>
+    <div class="field"><input id="mk-phone" placeholder="+992 ..." value="${escapeHtml(currentProfile?.phone||'')}"></div>
+    <div style="font-size:11.5px;color:#8FA1AC;margin-bottom:10px;">⚠️ Chorva mol / hayvonlar va taqiqlangan toifadagi buyumlar joylashtirilmaydi.</div>
+    <button class="btn btn-primary" id="mk-submit">E'lonni joylash</button>
+  `;
+  const {overlay, sheet} = openModal('Market e\'loni', body);
+  sheet.querySelector('#mk-submit').onclick = async ()=>{
+    const title = sheet.querySelector('#mk-title').value.trim();
+    const desc = sheet.querySelector('#mk-desc').value.trim();
+    const price = sheet.querySelector('#mk-price').value.trim();
+    const village = sheet.querySelector('#mk-village').value.trim();
+    const phone = sheet.querySelector('#mk-phone').value.trim();
+    if(!title || !phone){ toast('Nomi va telefon shart.'); return; }
+    const btn = sheet.querySelector('#mk-submit'); btn.disabled=true; btn.innerHTML='<span class="loader"></span>';
+    try{
+      // NOTE: photo upload requires Firebase Storage — see build notes below.
+      // MVP stores the listing without photo URLs until Storage is wired up.
+      await db.collection('market').add({
+        title, desc, price, village, phone, photos: [],
+        postedBy: currentUser.uid, status:'faol', createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      });
+      overlay.remove(); toast("E'lon joylandi ✅"); render();
+    }catch(e){ btn.disabled=false; btn.textContent="E'lonni joylash"; toast('Xatolik: qayta urinib ko\'ring.'); }
+  };
+}
+
+/* =========================================================
+   CONTACT SHEET (owner) — Bog'lanish
+   ========================================================= */
+function openContactSheet(){
+  const body = `
+    <div class="menu-row" id="c-tg"><span class="ic">✈️</span> Telegram — @aali_official_01</div>
+    <div class="menu-row" id="c-wa"><span class="ic">💬</span> WhatsApp — +992 070675775</div>
+    <div class="menu-row" id="c-ig"><span class="ic">📷</span> Instagram — @solo_ali.vlog</div>
+    <div class="menu-row" id="c-ad" style="border-bottom:none;"><span class="ic">📢</span> Reklama buyurtma berish</div>
+  `;
+  const {overlay, sheet} = openModal("Bog'lanish", body);
+  sheet.querySelector('#c-tg').onclick = ()=> window.open('https://t.me/aali_official_01','_blank');
+  sheet.querySelector('#c-wa').onclick = ()=> window.open(waLink('+992070675775','Assalomu alaykum, WorkUp orqali yozyapman.'),'_blank');
+  sheet.querySelector('#c-ig').onclick = ()=> window.open('https://instagram.com/solo_ali.vlog','_blank');
+  sheet.querySelector('#c-ad').onclick = ()=> window.open(waLink('+992070675775','Assalomu alaykum, reklama buyurtma bermoqchiman.'),'_blank');
+}
+
+/* =========================================================
+   PROFILE
+   ========================================================= */
+function renderProfile(mountAfter){
+  const parent = mountAfter.parentNode;
+  const p = currentProfile || {};
+  const st = subStatus(p);
+  const stHtml = {
+    active: `<div class="sub-status sub-active">✅ Obuna faol — ${fmtDate(p.subscriptionUntil)} gacha</div>`,
+    trial: `<div class="sub-status sub-active">🎁 Bepul sinov muddati — ${fmtDate(p.freeTrialUntil)} gacha</div>`,
+    warning: `<div class="sub-status sub-warn">⚠️ Obuna tez orada tugaydi (${fmtDate(p.subscriptionUntil)}). Yangilang.</div>`,
+    locked: `<div class="sub-status sub-locked">🔒 Obuna tugagan — e'lon joylash/qabul qilish bloklangan.</div>`,
+  }[st];
+
+  const wrap = h(`
+    <div class="screen">
+      <div class="profile-head">
+        <div class="av">${(p.name||'?').slice(0,1).toUpperCase()}</div>
+        <h2>${escapeHtml(p.name||'')}</h2>
+        <div class="village">📍 ${escapeHtml(p.village||'')}</div>
+        <div class="stat-row">
+          <div class="s"><b>⭐ ${p.rating?p.rating.toFixed(1):'—'}</b><span>Reyting</span></div>
+          <div class="s"><b>${p.jobsCompleted||0}</b><span>Ish bajardi</span></div>
+          <div class="s"><b>${p.kubiks||0}/5</b><span>Kubik</span></div>
+        </div>
+      </div>
+      ${stHtml}
+      <div class="menu-row" id="m-listings"><span class="ic">📋</span> Mening e'lonlarim</div>
+      <div class="menu-row" id="m-sub"><span class="ic">💳</span> Obunani yangilash</div>
+      <div class="menu-row" id="m-edit"><span class="ic">✏️</span> Profilni tahrirlash</div>
+      <div class="menu-row" id="m-faq"><span class="ic">❓</span> Ko'p so'raladigan savollar</div>
+      ${isOwner() ? `<div class="menu-row" id="m-admin"><span class="ic">🛠️</span> Admin panel</div>` : ''}
+      <div class="menu-row" id="m-personal"><span class="ic">🌟</span> Ishmurodov Ali — shaxsiy sahifa</div>
+      <div class="menu-row danger" id="m-logout"><span class="ic">🚪</span> Chiqish</div>
+    </div>
+  `);
+  parent.replaceChild(wrap, mountAfter);
+  wrap.querySelector('#m-sub').onclick = openContactSheet;
+  wrap.querySelector('#m-personal').onclick = ()=>go('shaxsiy');
+  wrap.querySelector('#m-logout').onclick = async ()=>{ await auth.signOut(); toast('Chiqdingiz.'); };
+  wrap.querySelector('#m-listings').onclick = ()=> toast('Bu bo\'lim keyingi bosqichda qo\'shiladi.');
+  wrap.querySelector('#m-edit').onclick = ()=> toast('Bu bo\'lim keyingi bosqichda qo\'shiladi.');
+  wrap.querySelector('#m-faq').onclick = ()=> toast('FAQ bo\'limi keyingi bosqichda qo\'shiladi.');
+  if(isOwner()) wrap.querySelector('#m-admin').onclick = ()=>go('admin');
+}
+
+/* =========================================================
+   PERSONAL PAGE (owner's own — Ali)
+   ========================================================= */
+function renderPersonal(mountAfter){
+  const parent = mountAfter.parentNode;
+  const wrap = h(`
+    <div class="screen">
+      <div class="owner-promo" style="margin-bottom:16px;">
+        <div class="row"><div class="av">A</div><div><h3>Ishmurodov Ali</h3><p>Sayt asoschisi</p></div></div>
+        <div class="desc">
+          📱 Telefon/video tahrirlash bo'yicha yordam<br>
+          🇬🇧 Ingliz tili darslari<br>
+          📘 "WordPower" kitobi — 0 dan B2 gacha lug'at tizimi
+        </div>
+        <button class="btn" style="background:#fff;color:var(--river-deep);" id="p-boglanish">Bog'lanish</button>
+      </div>
+      <div class="listing-card">
+        <h4>WordPower — 0 dan B2 gacha lug'at tizimi</h4>
+        <p class="desc">Eng ko'p ishlatiladigan so'z va iboralarning 74% + mavzuli 26% tayyor bloklar. Birinchi 20 xaridorga 30% chegirma + sovg'a.</p>
+      </div>
+    </div>
+  `);
+  parent.replaceChild(wrap, mountAfter);
+  wrap.querySelector('#p-boglanish').onclick = openContactSheet;
+}
+
+/* =========================================================
+   ADMIN PANEL (owner only)
+   ========================================================= */
+async function renderAdmin(mountAfter){
+  const parent = mountAfter.parentNode;
+  if(!isOwner()){ toast('Ruxsat yo\'q.'); go('profil'); return; }
+  const wrap = h(`
+    <div class="screen">
+      <div class="section-title" style="margin-top:0;">Admin panel</div>
+      <div class="search-box">🔍 <input id="a-search" placeholder="Foydalanuvchi qidirish..."></div>
+      <div id="a-list"><div class="empty-state">Yuklanmoqda...</div></div>
+    </div>
+  `);
+  parent.replaceChild(wrap, mountAfter);
+  const list = wrap.querySelector('#a-list');
+  let all = [];
+  try{
+    const snap = await db.collection('users').limit(200).get();
+    snap.forEach(d=>all.push({id:d.id, data:d.data()}));
+    draw(all);
+  }catch(e){ list.innerHTML = emptyStateHtml('⚠️','Yuklashda xatolik',''); }
+  wrap.querySelector('#a-search').oninput = debounce(e=>{
+    const q=e.target.value.trim().toLowerCase();
+    draw(all.filter(x=>(x.data.name||'').toLowerCase().includes(q) || (x.data.email||'').toLowerCase().includes(q)));
+  },300);
+
+  function draw(items){
+    list.innerHTML='';
+    items.forEach(x=>{
+      const d=x.data;
+      const blocked = d.blockedUntil && (d.blockedUntil.toDate?d.blockedUntil.toDate():new Date(d.blockedUntil)) > new Date();
+      const card = h(`
+        <div class="listing-card">
+          <div class="top"><h4>${escapeHtml(d.name)}</h4><span class="badge">${blocked?'Bloklangan':'Faol'}</span></div>
+          <div class="meta">${escapeHtml(d.email)} · ${escapeHtml(d.village||'')}</div>
+          <div class="actions">
+            <button class="act-accept" id="blk">${blocked?'Blokdan chiqarish':'Bloklash (3 oy)'}</button>
+          </div>
+        </div>
+      `);
+      card.querySelector('#blk').onclick = async ()=>{
+        try{
+          if(blocked){
+            await db.collection('users').doc(x.id).update({blockedUntil:null});
+            toast('Blokdan chiqarildi.');
+          } else {
+            const until = new Date(); until.setMonth(until.getMonth()+3);
+            await db.collection('users').doc(x.id).update({blockedUntil: firebase.firestore.Timestamp.fromDate(until)});
+            toast('Foydalanuvchi 3 oyga bloklandi.');
+          }
+          go('admin');
+        }catch(e){ toast('Xatolik yuz berdi.'); }
+      };
+      list.appendChild(card);
+    });
+  }
+}
+
+</script>
+</body>
+</html>
